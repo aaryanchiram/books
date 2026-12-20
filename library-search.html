@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#123c35">
+<title>Smart Digital Library | Book Search</title>
+<style>
+:root{--green:#123c35;--green2:#1d594e;--bg:#f3f7f4;--line:#dce6df;--ink:#18332d;--muted:#687b74;--white:#fff;--gold:#d5a84f}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans Devanagari",sans-serif}
+header{background:linear-gradient(130deg,var(--green),var(--green2));color:#fff;padding:25px 16px 30px}
+.wrap{max-width:1180px;margin:auto;padding:0 15px}
+.brand{display:flex;align-items:center;gap:12px}
+.logo{width:48px;height:48px;border-radius:14px;background:#ffffff1c;display:grid;place-items:center;font-size:27px}
+h1{font-size:clamp(22px,4vw,32px);margin:0}
+.sub{color:#d7e7df;margin:5px 0 0;font-size:14px}
+.search-panel{max-width:850px;margin:22px auto 0;background:#fff;border-radius:16px;padding:10px;display:flex;gap:8px;box-shadow:0 12px 35px #071e1830}
+.search-panel input{flex:1;min-width:0;border:0;outline:0;padding:12px;font-size:16px;color:#17352d}
+button{border:0;border-radius:11px;background:var(--green2);color:#fff;padding:12px 18px;font-weight:700;cursor:pointer}
+button:disabled{opacity:.5;cursor:not-allowed}
+main{max-width:1180px;margin:22px auto;padding:0 15px}
+.toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:15px}
+.status{font-size:13px;color:var(--muted)}
+.status strong{color:var(--green)}
+.controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+select,.smallbtn{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:9px;padding:9px 11px}
+.smallbtn{cursor:pointer;font-weight:600}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(245px,1fr));gap:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:15px;overflow:hidden;display:flex;flex-direction:column;min-width:0;box-shadow:0 3px 12px #14382b08}
+.cover{height:205px;background:#e9f0eb;display:flex;align-items:center;justify-content:center;padding:12px;position:relative}
+.cover img{height:100%;max-width:100%;object-fit:contain;filter:drop-shadow(0 5px 7px #0002)}
+.cover .placeholder{font-size:65px;opacity:.45}
+.cardbody{padding:14px;display:flex;flex-direction:column;gap:8px;flex:1}
+.booktitle{font-size:16px;font-weight:750;line-height:1.45;margin:0}
+.meta{font-size:13px;color:#53675f;line-height:1.5;overflow-wrap:anywhere}
+.meta b{color:#29473d}
+.tags{display:flex;flex-wrap:wrap;gap:6px}
+.tag{font-size:11px;background:#edf4ef;color:#285546;border-radius:20px;padding:4px 8px}
+.details{border-top:1px dashed var(--line);padding-top:8px;margin-top:2px}
+.details summary{cursor:pointer;color:var(--green2);font-weight:700;font-size:13px}
+.details .meta{margin-top:8px}
+.empty,.loading,.error{background:#fff;border:1px dashed var(--line);border-radius:14px;padding:35px 18px;text-align:center;color:var(--muted)}
+.error{color:#9e2929;border-color:#e8baba}
+.pager{display:flex;justify-content:center;align-items:center;gap:12px;margin:22px 0}
+footer{text-align:center;color:#7a8b84;font-size:12px;padding:25px 12px}
+@media(max-width:560px){.search-panel{padding:7px}.search-panel button{padding:10px 12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cover{height:165px}.cardbody{padding:10px}.booktitle{font-size:14px}.meta{font-size:12px}}
+</style>
+</head>
+<body>
+<header>
+ <div class="wrap">
+  <div class="brand"><div class="logo">📚</div><div><h1>Smart Digital Library</h1><p class="sub">GitHub Excel से पुस्तकें खोजें</p></div></div>
+  <div class="search-panel">
+   <input id="searchInput" type="search" placeholder="पुस्तक का नाम, लेखक, प्रकाशक, ISBN या कोई शब्द लिखें..." autocomplete="off">
+   <button id="clearBtn" type="button">साफ करें</button>
+  </div>
+ </div>
+</header>
+<main>
+ <div class="toolbar">
+  <div class="status" id="status">GitHub से Excel डेटा लोड किया जा रहा है...</div>
+  <div class="controls">
+   <select id="pageSize" aria-label="प्रति पेज पुस्तकें"><option value="12">12 पुस्तकें</option><option value="24" selected>24 पुस्तकें</option><option value="48">48 पुस्तकें</option><option value="96">96 पुस्तकें</option></select>
+   <button class="smallbtn" id="reloadBtn" type="button">↻ डेटा अपडेट करें</button>
+  </div>
+ </div>
+ <div id="results" class="loading">कृपया प्रतीक्षा करें, Excel फाइल पढ़ी जा रही है...</div>
+ <div class="pager" id="pager" hidden>
+  <button class="smallbtn" id="prevBtn" type="button">← पिछला</button>
+  <span class="status" id="pageInfo"></span>
+  <button class="smallbtn" id="nextBtn" type="button">अगला →</button>
+ </div>
+</main>
+<footer>डेटा स्रोत: <a href="https://github.com/aaryanchiram/books" target="_blank" rel="noopener">GitHub Repository</a> · पुस्तक कवर उपलब्धता ISBN पर निर्भर है।</footer>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script>
+"use strict";
+const EXCEL_URL="https://raw.githubusercontent.com/aaryanchiram/books/main/books.xlsx";
+const REFRESH_MS=5*60*1000;
+const $=id=>document.getElementById(id);
+let allRows=[],filteredRows=[],currentPage=1,headers=[],lastLoaded=null,searchTimer=null;
+
+function clean(v){return v===null||v===undefined?"":String(v).trim()}
+function norm(v){return clean(v).toLocaleLowerCase("hi")}
+function esc(v){return clean(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+function findValue(row,terms){
+ const keys=Object.keys(row);
+ for(const term of terms){
+  const key=keys.find(k=>norm(k).replace(/[\s_-]/g,"").includes(norm(term).replace(/[\s_-]/g,"")));
+  if(key && clean(row[key])) return clean(row[key]);
+ }
+ return "";
+}
+function bookTitle(row){return findValue(row,["पुस्तक का नाम","पुस्तकनाम","book title","book name","title","name","शीर्षक","ग्रंथ"])}
+function author(row){return findValue(row,["लेखक","author","writer","रचनाकार"])}
+function publisher(row){return findValue(row,["प्रकाशक","publisher","publication"])}
+function isbn(row){return findValue(row,["isbn","आईएसबीएन","isbn-13","isbn13","isbn-10","isbn10"])}
+function coverUrl(row){
+ const explicit=findValue(row,["cover url","image url","book image","cover image","फोटो लिंक","चित्र लिंक"]);
+ if(explicit && /^https?:\/\//i.test(explicit)) return explicit;
+ const code=isbn(row).replace(/[^0-9Xx]/g,"");
+ if(code.length>=10) return "https://covers.openlibrary.org/b/isbn/"+encodeURIComponent(code)+"-M.jpg?default=false";
+ return "";
+}
+function makeCard(row,index){
+ const title=bookTitle(row)||"शीर्षक उपलब्ध नहीं";
+ const auth=author(row),pub=publisher(row),code=isbn(row),cover=coverUrl(row);
+ const ignored=new Set([title,auth,pub,code].map(norm));
+ const extra=Object.entries(row).filter(([k,v])=>clean(v)&&!ignored.has(norm(v))).slice(0,14);
+ const tags=[findValue(row,["भाषा","language"]),findValue(row,["विषय","subject","category","श्रेणी"]),findValue(row,["संस्करण","edition"])].filter(Boolean);
+ return `<article class="card">
+  <div class="cover">${cover?`<img loading="lazy" src="${esc(cover)}" alt="${esc(title)} का कवर" onerror="this.remove();this.parentElement.innerHTML='<div class=&quot;placeholder&quot;>📖</div>'">`:'<div class="placeholder">📖</div>'}</div>
+  <div class="cardbody">
+   <h2 class="booktitle">${esc(title)}</h2>
+   ${auth?`<div class="meta"><b>लेखक:</b> ${esc(auth)}</div>`:""}
+   ${pub?`<div class="meta"><b>प्रकाशक:</b> ${esc(pub)}</div>`:""}
+   ${code?`<div class="meta"><b>ISBN:</b> ${esc(code)}</div>`:""}
+   ${tags.length?`<div class="tags">${tags.map(t=>`<span class="tag">${esc(t)}</span>`).join("")}</div>`:""}
+   ${extra.length?`<details class="details"><summary>अन्य विवरण देखें</summary>${extra.map(([k,v])=>`<div class="meta"><b>${esc(k)}:</b> ${esc(v)}</div>`).join("")}</details>`:""}
+  </div>
+ </article>`;
+}
+function update(){
+ const q=norm($("searchInput").value);
+ filteredRows=!q?allRows:allRows.filter(row=>Object.values(row).some(v=>norm(v).includes(q)));
+ currentPage=1;render();
+}
+function render(){
+ const size=Number($("pageSize").value)||24;
+ const total=filteredRows.length,pages=Math.max(1,Math.ceil(total/size));
+ currentPage=Math.min(currentPage,pages);
+ const start=(currentPage-1)*size,rows=filteredRows.slice(start,start+size);
+ $("status").innerHTML=`कुल <strong>${allRows.length.toLocaleString("hi-IN")}</strong> पुस्तकें · मिले परिणाम <strong>${total.toLocaleString("hi-IN")}</strong>`;
+ if(!rows.length){
+  $("results").className="empty";
+  $("results").innerHTML=allRows.length?"इस शब्द से कोई पुस्तक नहीं मिली। दूसरा नाम, लेखक या ISBN खोजें।":"Excel में कोई रिकॉर्ड नहीं मिला।";
+ }else{
+  $("results").className="grid";
+  $("results").innerHTML=rows.map((r,i)=>makeCard(r,start+i)).join("");
+ }
+ $("pager").hidden=total<=size;
+ $("pageInfo").textContent=`पेज ${currentPage} / ${pages}`;
+ $("prevBtn").disabled=currentPage<=1;
+ $("nextBtn").disabled=currentPage>=pages;
+}
+async function loadExcel(){
+ $("results").className="loading";$("results").textContent="GitHub से Excel डाउनलोड और पढ़ी जा रही है...";
+ $("reloadBtn").disabled=true;
+ try{
+  if(typeof XLSX==="undefined") throw new Error("Excel पढ़ने वाली लाइब्रेरी लोड नहीं हुई। इंटरनेट कनेक्शन जाँचें।");
+  const url=EXCEL_URL+"?v="+Date.now();
+  const response=await fetch(url,{cache:"no-store"});
+  if(!response.ok) throw new Error("GitHub से Excel नहीं मिली (HTTP "+response.status+"). Repository Public है और फाइल का नाम books.xlsx होना चाहिए।");
+  const buffer=await response.arrayBuffer();
+  const workbook=XLSX.read(buffer,{type:"array"});
+  if(!workbook.SheetNames.length) throw new Error("Excel में कोई Sheet नहीं मिली।");
+  const sheet=workbook.Sheets[workbook.SheetNames[0]];
+  const raw=XLSX.utils.sheet_to_json(sheet,{defval:"",raw:false});
+  if(!raw.length) throw new Error("पहली Excel Sheet खाली है या उसमें हेडर/डेटा नहीं है।");
+  allRows=raw.filter(r=>Object.values(r).some(v=>clean(v)));
+  headers=Object.keys(raw[0]);lastLoaded=new Date();
+  update();
+  $("status").innerHTML=`कुल <strong>${allRows.length.toLocaleString("hi-IN")}</strong> पुस्तकें · अपडेट: <strong>${lastLoaded.toLocaleTimeString("hi-IN")}</strong>`;
+ }catch(err){
+  $("results").className="error";
+  $("results").innerHTML="<b>डेटा लोड नहीं हो सका</b><br>"+esc(err.message)+"<br><br>पेज को इंटरनेट सहित खोलें। यदि वेबसाइट पर चल रहा है तो Raw GitHub URL ब्राउज़र में खुलता है या नहीं जाँचें।";
+  $("status").textContent="डेटा लोड करने में समस्या";
+ }finally{$("reloadBtn").disabled=false}
+}
+$("searchInput").addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(update,100)});
+$("clearBtn").addEventListener("click",()=>{$("searchInput").value="";update();$("searchInput").focus()});
+$("reloadBtn").addEventListener("click",loadExcel);
+$("pageSize").addEventListener("change",()=>{currentPage=1;render()});
+$("prevBtn").addEventListener("click",()=>{currentPage--;render();window.scrollTo({top:0,behavior:"smooth"})});
+$("nextBtn").addEventListener("click",()=>{currentPage++;render();window.scrollTo({top:0,behavior:"smooth"})});
+loadExcel();
+setInterval(loadExcel,REFRESH_MS);
+</script>
+</body>
+</html>
