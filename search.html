@@ -8,6 +8,7 @@
 <style>
 :root{--g:#123c35;--g2:#1d594e;--bg:#f3f7f4;--line:#dce6df;--ink:#18332d;--muted:#687b74}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans Devanagari",sans-serif}
+body.modal-open{overflow:hidden}
 header{background:linear-gradient(130deg,var(--g),var(--g2));color:#fff;padding:24px 16px 30px}.wrap{max-width:1200px;margin:auto;padding:0 15px}
 .brand{display:flex;align-items:center;gap:12px}.logo{width:48px;height:48px;border-radius:14px;background:#ffffff1c;display:grid;place-items:center;font-size:27px}
 h1{font-size:clamp(22px,4vw,32px);margin:0}.sub{color:#d7e7df;margin:5px 0 0;font-size:14px}
@@ -19,7 +20,8 @@ select,.lightbtn{border:1px solid var(--line);background:#fff;color:var(--ink);b
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:16px}
 .card{background:#fff;border:1px solid var(--line);border-radius:15px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 3px 12px #14382b08;min-width:0}
 .cover{height:220px;background:#e9f0eb;display:flex;align-items:center;justify-content:center;padding:10px;position:relative}
-.cover img{height:100%;max-width:100%;object-fit:contain;filter:drop-shadow(0 5px 7px #0002)}.placeholder{font-size:68px;opacity:.4}
+.cover img{height:100%;max-width:100%;object-fit:contain;filter:drop-shadow(0 5px 7px #0002);cursor:zoom-in}
+.placeholder{font-size:68px;opacity:.4}
 .cardbody{padding:14px;display:flex;flex-direction:column;gap:8px;flex:1}.title{font-size:16px;font-weight:760;line-height:1.45;margin:0}
 .meta{font-size:13px;color:#53675f;line-height:1.5;overflow-wrap:anywhere}.meta b{color:#29473d}.tags{display:flex;gap:6px;flex-wrap:wrap}
 .tag{font-size:11px;background:#edf4ef;color:#285546;border-radius:20px;padding:4px 8px}
@@ -28,7 +30,24 @@ select,.lightbtn{border:1px solid var(--line);background:#fff;color:var(--ink);b
 .empty,.loading,.error{background:#fff;border:1px dashed var(--line);border-radius:14px;padding:35px 18px;text-align:center;color:var(--muted)}.error{color:#9e2929;border-color:#e8baba}
 .pager{display:flex;justify-content:center;align-items:center;gap:12px;margin:22px 0}.pager[hidden]{display:none}
 footer{text-align:center;color:#7a8b84;font-size:12px;padding:25px 12px}a{color:inherit}
-@media(max-width:560px){.searchbox{padding:7px}.searchbox .btn{padding:10px 12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cover{height:170px}.cardbody{padding:10px}.title{font-size:14px}.meta{font-size:12px}}
+
+/* Photo popup / zoom viewer */
+.photo-modal{position:fixed;inset:0;z-index:9999;background:rgba(3,13,10,.94);display:none;flex-direction:column;color:#fff}
+.photo-modal.open{display:flex}
+.photo-modal-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 15px;background:#071a16}
+.photo-modal-title{font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.photo-controls{display:flex;align-items:center;gap:7px;flex-shrink:0}
+.photo-controls button{border:1px solid #ffffff40;background:#ffffff18;color:#fff;border-radius:9px;min-width:39px;height:38px;font-size:20px;cursor:pointer}
+.photo-controls button:hover{background:#ffffff30}
+#zoomLevel{font-size:12px;min-width:48px;text-align:center;color:#d8e9e1}
+.photo-stage{flex:1;min-height:0;overflow:auto;display:flex;align-items:center;justify-content:center;padding:18px;touch-action:pan-x pan-y;overscroll-behavior:contain}
+#popupImage{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;transform-origin:center center;user-select:none;-webkit-user-drag:none;cursor:grab}
+#popupImage.dragging{cursor:grabbing}
+.photo-hint{text-align:center;color:#c6d8d0;font-size:12px;padding:0 10px 12px}
+@media(max-width:560px){
+ .searchbox{padding:7px}.searchbox .btn{padding:10px 12px}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cover{height:170px}.cardbody{padding:10px}.title{font-size:14px}.meta{font-size:12px}
+ .photo-modal-top{padding:9px}.photo-controls{gap:4px}.photo-controls button{min-width:35px;height:35px}.photo-stage{padding:8px}
+}
 </style>
 </head>
 <body>
@@ -42,6 +61,25 @@ footer{text-align:center;color:#7a8b84;font-size:12px;padding:25px 12px}a{color:
  <div id="results" class="loading">कृपया प्रतीक्षा करें...</div>
  <div class="pager" id="pager" hidden><button class="lightbtn" id="prev">← पिछला</button><span class="status" id="page"></span><button class="lightbtn" id="next">अगला →</button></div>
 </main>
+
+<!-- Click any book cover to open this popup -->
+<div class="photo-modal" id="photoModal" aria-hidden="true" role="dialog" aria-modal="true" aria-label="पुस्तक का बड़ा फोटो">
+ <div class="photo-modal-top">
+  <div class="photo-modal-title" id="photoModalTitle">पुस्तक का फोटो</div>
+  <div class="photo-controls">
+   <button type="button" id="zoomOut" aria-label="Zoom out" title="छोटा करें">−</button>
+   <span id="zoomLevel">100%</span>
+   <button type="button" id="zoomIn" aria-label="Zoom in" title="बड़ा करें">+</button>
+   <button type="button" id="zoomReset" aria-label="Reset zoom" title="मूल आकार">↺</button>
+   <button type="button" id="photoClose" aria-label="Close" title="बंद करें">×</button>
+  </div>
+ </div>
+ <div class="photo-stage" id="photoStage">
+  <img id="popupImage" alt="पुस्तक का बड़ा फोटो" draggable="false">
+ </div>
+ <div class="photo-hint">माउस व्हील / पिंच से ज़ूम करें · ज़ूम करने के बाद फोटो खींचकर देखें · बंद करने के लिए Esc</div>
+</div>
+
 <footer>Source: <a href="https://github.com/aaryanchiram/books" target="_blank" rel="noopener">aaryanchiram/books</a> · डेटा हर 5 मिनट में स्वतः अपडेट होगा।</footer>
 <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
@@ -65,44 +103,39 @@ async function extractEmbeddedImages(zip){
   if(!zip.file(relPath)||!zip.file(drawingPath))continue;
   const [xmlText,relText]=await Promise.all([zip.file(drawingPath).async("text"),zip.file(relPath).async("text")]);
   const parser=new DOMParser(),doc=parser.parseFromString(xmlText,"application/xml"),relDoc=parser.parseFromString(relText,"application/xml");
-  if(doc.getElementsByTagName("parsererror").length)throw Error("Excel drawing XML पढ़ने में समस्या: "+drawingPath);
   const relMap=new Map();
-  // Relationship XML में namespace हो या न हो, दोनों स्थितियों में पढ़ें।
-  for(const rel of Array.from(relDoc.getElementsByTagName("*")).filter(n=>n.localName==="Relationship")){
-   const type=rel.getAttribute("Type")||"",target=rel.getAttribute("Target")||"";
-   if(type.endsWith("/image")&&target&&!rel.getAttribute("TargetMode")){
-    relMap.set(rel.getAttribute("Id"),normalizePath("xl/drawings/"+target));
-   }
+  for(const rel of Array.from(relDoc.getElementsByTagName("Relationship"))){
+   if((rel.getAttribute("Type")||"").endsWith("/image"))relMap.set(rel.getAttribute("Id"),normalizePath("xl/drawings/"+rel.getAttribute("Target")));
   }
-  // Namespace-aware parsing के साथ localName fallback भी रखें।
-  const anchors=Array.from(doc.getElementsByTagName("*")).filter(n=>n.localName==="oneCellAnchor"||n.localName==="twoCellAnchor");
+  const anchors=[...doc.getElementsByTagNameNS("*","oneCellAnchor"),...doc.getElementsByTagNameNS("*","twoCellAnchor")];
   for(const anchor of anchors){
-   const from=Array.from(anchor.getElementsByTagName("*")).find(n=>n.localName==="from");
-   const rowNode=from&&Array.from(from.getElementsByTagName("*")).find(n=>n.localName==="row");
+   const from=anchor.getElementsByTagNameNS("*","from")[0];
+   const rowNode=from?.getElementsByTagNameNS("*","row")[0];
    if(!rowNode)continue;
    const rowZero=Number(rowNode.textContent);
-   const blip=Array.from(anchor.getElementsByTagName("*")).find(n=>n.localName==="blip");
+   const blip=anchor.getElementsByTagNameNS("*","blip")[0];
    if(!blip)continue;
-   const embedAttr=Array.from(blip.attributes).find(a=>a.localName==="embed");
-   const rid=embedAttr?.value||blip.getAttribute("r:embed");
+   let rid=blip.getAttribute("r:embed");
+   if(!rid)for(const at of Array.from(blip.attributes))if(at.localName==="embed")rid=at.value;
    const mediaPath=relMap.get(rid),file=mediaPath&&zip.file(mediaPath);
    if(!file)continue;
    const blob=await file.async("blob");
    const url=URL.createObjectURL(blob);
-   // पहली पंक्ति header है; Excel anchor row zero-based होता है।
+   // Excel row 1 is header; anchor row is zero-based. Data array index = anchor row - 1.
    const dataIndex=rowZero-1;
    if(dataIndex>=0&&!out.has(dataIndex))out.set(dataIndex,url);
+   else URL.revokeObjectURL(url);
   }
  }
  return out;
 }
 function card(row,index){
- const cover=imageUrls.get(Number.isInteger(row.__excelIndex)?row.__excelIndex:index)||"";
+ const cover=imageUrls.get(index)||"";
  const title=field(row,"Title")||"शीर्षक उपलब्ध नहीं";
  const author=field(row,"Author"),publisher=field(row,"Publisher"),year=field(row,"Year"),isbn=field(row,"ISBN");
  const status=field(row,"Status"),category=field(row,"Category"),shelf=field(row,"Shelf"),notes=field(row,"Notes"),number=field(row,"#");
  const other=[["पुस्तक क्रमांक",number],["वर्ष",year],["ISBN",isbn],["स्थिति",status],["श्रेणी",category],["शेल्फ",shelf],["टिप्पणी",notes]].filter(x=>x[1]);
- return `<article class="card"><div class="cover">${cover?`<img loading="lazy" src="${cover}" alt="${esc(title)} का कवर" onerror="this.remove();this.parentElement.innerHTML='<div class=&quot;placeholder&quot;>📖</div>'">`:'<div class="placeholder">📖</div>'}</div>
+ return `<article class="card"><div class="cover">${cover?`<img loading="lazy" src="${cover}" alt="${esc(title)} का कवर" data-full-photo="${cover}" data-photo-title="${esc(title)}" onerror="this.remove();this.parentElement.innerHTML='<div class=&quot;placeholder&quot;>📖</div>'">`:'<div class="placeholder">📖</div>'}</div>
  <div class="cardbody"><h2 class="title">${esc(title)}</h2>
  ${author?`<div class="meta"><b>लेखक:</b> ${esc(author)}</div>`:""}
  ${publisher?`<div class="meta"><b>प्रकाशक:</b> ${esc(publisher)}</div>`:""}
@@ -112,7 +145,7 @@ function card(row,index){
  ${other.length?`<details class="details"><summary>बाकी विवरण देखें</summary>${other.map(([k,v])=>`<div class="meta"><b>${esc(k)}:</b> ${esc(v)}</div>`).join("")}</details>`:""}
  </div></article>`;
 }
-function update(){const term=norm($("q").value);filtered=!term?allRows:allRows.filter(r=>Object.entries(r).some(([k,v])=>k!=="__excelIndex"&&norm(v).includes(term)));pageNo=1;render()}
+function update(){const term=norm($("q").value);filtered=!term?allRows:allRows.filter(r=>Object.values(r).some(v=>norm(v).includes(term)));pageNo=1;render()}
 function render(){
  const size=Number($("size").value)||24,total=filtered.length,pages=Math.max(1,Math.ceil(total/size));pageNo=Math.min(pageNo,pages);
  const start=(pageNo-1)*size,part=filtered.slice(start,start+size);
@@ -122,7 +155,7 @@ function render(){
  $("pager").hidden=total<=size;$("page").textContent=`पेज ${pageNo} / ${pages}`;$("prev").disabled=pageNo<=1;$("next").disabled=pageNo>=pages;
 }
 async function load(){
- $("reload").disabled=true;$("results").className="loading";$("results").textContent="GitHub से Excel और 540 के आसपास पुस्तक फोटो पढ़ी जा रही हैं...";
+ $("reload").disabled=true;$("results").className="loading";$("results").textContent="GitHub से Excel और पुस्तक फोटो पढ़ी जा रही हैं...";
  releaseImages();
  try{
   if(!window.XLSX||!window.JSZip)throw Error("Excel/ZIP लाइब्रेरी लोड नहीं हुई। इंटरनेट कनेक्शन जाँचें।");
@@ -131,14 +164,83 @@ async function load(){
   const buffer=await response.arrayBuffer();
   const [workbook,zip]=await Promise.all([Promise.resolve(XLSX.read(buffer,{type:"array"})),JSZip.loadAsync(buffer)]);
   const sheetName=workbook.SheetNames[0];if(!sheetName)throw Error("Excel में कोई worksheet नहीं मिली।");
-  const sheet=workbook.Sheets[sheetName];allRows=XLSX.utils.sheet_to_json(sheet,{defval:"",raw:false}).map((row,index)=>({...row,__excelIndex:index}));
+  const sheet=workbook.Sheets[sheetName];allRows=XLSX.utils.sheet_to_json(sheet,{defval:"",raw:false});
   if(!allRows.length)throw Error("Excel शीट में डेटा नहीं मिला।");
   imageUrls=await extractEmbeddedImages(zip);
-  if(!imageUrls.size)console.warn("Excel में embedded image anchors नहीं मिले। ZIP में drawing XML/relationships जाँचें।");
   update();
  }catch(e){$("results").className="error";$("results").innerHTML="<b>डेटा लोड नहीं हो सका</b><br>"+esc(e.message)+"<br><br>पेज को इंटरनेट के साथ खोलें।"}
  finally{$("reload").disabled=false}
 }
+
+/* Popup viewer: click cover, zoom with buttons/wheel/pinch, drag to pan */
+let currentZoom=1,pointerStart=null,pinchStartDistance=0,pinchStartZoom=1;
+const modal=$("photoModal"),popupImage=$("popupImage"),stage=$("photoStage");
+function setZoom(value){
+ currentZoom=Math.max(0.5,Math.min(5,value));
+ popupImage.style.transform=`scale(${currentZoom})`;
+ $("zoomLevel").textContent=Math.round(currentZoom*100)+"%";
+ $("zoomOut").disabled=currentZoom<=0.5;
+ $("zoomIn").disabled=currentZoom>=5;
+}
+function openPhoto(src,title){
+ if(!src)return;
+ popupImage.src=src;
+ $("photoModalTitle").textContent=title||"पुस्तक का फोटो";
+ modal.classList.add("open");modal.setAttribute("aria-hidden","false");
+ document.body.classList.add("modal-open");
+ stage.scrollTop=0;stage.scrollLeft=0;setZoom(1);
+ $("photoClose").focus();
+}
+function closePhoto(){
+ modal.classList.remove("open");modal.setAttribute("aria-hidden","true");
+ document.body.classList.remove("modal-open");
+ popupImage.removeAttribute("src");pointerStart=null;
+}
+$("results").addEventListener("click",e=>{
+ const img=e.target.closest("img[data-full-photo]");
+ if(img)openPhoto(img.dataset.fullPhoto,img.dataset.photoTitle);
+});
+$("photoClose").addEventListener("click",closePhoto);
+$("zoomIn").addEventListener("click",()=>setZoom(currentZoom+0.25));
+$("zoomOut").addEventListener("click",()=>setZoom(currentZoom-0.25));
+$("zoomReset").addEventListener("click",()=>{setZoom(1);stage.scrollTop=0;stage.scrollLeft=0});
+modal.addEventListener("click",e=>{if(e.target===modal)closePhoto()});
+document.addEventListener("keydown",e=>{
+ if(e.key==="Escape"&&modal.classList.contains("open"))closePhoto();
+ if(modal.classList.contains("open")&&(e.key==="+"||e.key==="="))setZoom(currentZoom+0.25);
+ if(modal.classList.contains("open")&&e.key==="-")setZoom(currentZoom-0.25);
+});
+stage.addEventListener("wheel",e=>{
+ if(!modal.classList.contains("open"))return;
+ e.preventDefault();setZoom(currentZoom+(e.deltaY<0?0.15:-0.15));
+},{passive:false});
+function distance(a,b){return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
+stage.addEventListener("touchstart",e=>{
+ if(e.touches.length===2){pinchStartDistance=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);pinchStartZoom=currentZoom;}
+},{passive:true});
+stage.addEventListener("touchmove",e=>{
+ if(e.touches.length===2&&pinchStartDistance>0){
+  const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX,e.touches[0].clientY-e.touches[1].clientY);
+  setZoom(pinchStartZoom*d/pinchStartDistance);
+  e.preventDefault();
+ }
+},{passive:false});
+stage.addEventListener("touchend",e=>{if(e.touches.length<2)pinchStartDistance=0},{passive:true});
+popupImage.addEventListener("pointerdown",e=>{
+ if(e.pointerType==="mouse"&&e.button!==0)return;
+ pointerStart={x:e.clientX,y:e.clientY,left:stage.scrollLeft,top:stage.scrollTop};
+ popupImage.classList.add("dragging");popupImage.setPointerCapture(e.pointerId);
+});
+popupImage.addEventListener("pointermove",e=>{
+ if(!pointerStart)return;
+ stage.scrollLeft=pointerStart.left-(e.clientX-pointerStart.x);
+ stage.scrollTop=pointerStart.top-(e.clientY-pointerStart.y);
+});
+function stopDrag(){pointerStart=null;popupImage.classList.remove("dragging")}
+popupImage.addEventListener("pointerup",stopDrag);
+popupImage.addEventListener("pointercancel",stopDrag);
+popupImage.addEventListener("lostpointercapture",stopDrag);
+
 $("q").addEventListener("input",()=>{clearTimeout(searchTimer);searchTimer=setTimeout(update,100)});
 $("clear").addEventListener("click",()=>{$("q").value="";update();$("q").focus()});
 $("reload").addEventListener("click",load);$("size").addEventListener("change",()=>{pageNo=1;render()});
