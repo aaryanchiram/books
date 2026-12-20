@@ -65,25 +65,31 @@ async function extractEmbeddedImages(zip){
   if(!zip.file(relPath)||!zip.file(drawingPath))continue;
   const [xmlText,relText]=await Promise.all([zip.file(drawingPath).async("text"),zip.file(relPath).async("text")]);
   const parser=new DOMParser(),doc=parser.parseFromString(xmlText,"application/xml"),relDoc=parser.parseFromString(relText,"application/xml");
+  if(doc.getElementsByTagName("parsererror").length)throw Error("Excel drawing XML पढ़ने में समस्या: "+drawingPath);
   const relMap=new Map();
-  for(const rel of Array.from(relDoc.getElementsByTagName("Relationship"))){
-   if((rel.getAttribute("Type")||"").endsWith("/image"))relMap.set(rel.getAttribute("Id"),normalizePath("xl/drawings/"+rel.getAttribute("Target")));
+  // Relationship XML में namespace हो या न हो, दोनों स्थितियों में पढ़ें।
+  for(const rel of Array.from(relDoc.getElementsByTagName("*")).filter(n=>n.localName==="Relationship")){
+   const type=rel.getAttribute("Type")||"",target=rel.getAttribute("Target")||"";
+   if(type.endsWith("/image")&&target&&!rel.getAttribute("TargetMode")){
+    relMap.set(rel.getAttribute("Id"),normalizePath("xl/drawings/"+target));
+   }
   }
-  const anchors=[...doc.getElementsByTagNameNS("*","oneCellAnchor"),...doc.getElementsByTagNameNS("*","twoCellAnchor")];
+  // Namespace-aware parsing के साथ localName fallback भी रखें।
+  const anchors=Array.from(doc.getElementsByTagName("*")).filter(n=>n.localName==="oneCellAnchor"||n.localName==="twoCellAnchor");
   for(const anchor of anchors){
-   const from=anchor.getElementsByTagNameNS("*","from")[0];
-   const rowNode=from?.getElementsByTagNameNS("*","row")[0];
+   const from=Array.from(anchor.getElementsByTagName("*")).find(n=>n.localName==="from");
+   const rowNode=from&&Array.from(from.getElementsByTagName("*")).find(n=>n.localName==="row");
    if(!rowNode)continue;
    const rowZero=Number(rowNode.textContent);
-   const blip=anchor.getElementsByTagNameNS("*","blip")[0];
+   const blip=Array.from(anchor.getElementsByTagName("*")).find(n=>n.localName==="blip");
    if(!blip)continue;
-   let rid=blip.getAttribute("r:embed");
-   if(!rid)for(const at of Array.from(blip.attributes))if(at.localName==="embed")rid=at.value;
+   const embedAttr=Array.from(blip.attributes).find(a=>a.localName==="embed");
+   const rid=embedAttr?.value||blip.getAttribute("r:embed");
    const mediaPath=relMap.get(rid),file=mediaPath&&zip.file(mediaPath);
    if(!file)continue;
    const blob=await file.async("blob");
    const url=URL.createObjectURL(blob);
-   // Excel row 1 is header; anchor row is zero-based. Data array index = anchor row - 1.
+   // पहली पंक्ति header है; Excel anchor row zero-based होता है।
    const dataIndex=rowZero-1;
    if(dataIndex>=0&&!out.has(dataIndex))out.set(dataIndex,url);
   }
@@ -91,7 +97,7 @@ async function extractEmbeddedImages(zip){
  return out;
 }
 function card(row,index){
- const cover=imageUrls.get(index)||"";
+ const cover=imageUrls.get(Number.isInteger(row.__excelIndex)?row.__excelIndex:index)||"";
  const title=field(row,"Title")||"शीर्षक उपलब्ध नहीं";
  const author=field(row,"Author"),publisher=field(row,"Publisher"),year=field(row,"Year"),isbn=field(row,"ISBN");
  const status=field(row,"Status"),category=field(row,"Category"),shelf=field(row,"Shelf"),notes=field(row,"Notes"),number=field(row,"#");
@@ -106,7 +112,7 @@ function card(row,index){
  ${other.length?`<details class="details"><summary>बाकी विवरण देखें</summary>${other.map(([k,v])=>`<div class="meta"><b>${esc(k)}:</b> ${esc(v)}</div>`).join("")}</details>`:""}
  </div></article>`;
 }
-function update(){const term=norm($("q").value);filtered=!term?allRows:allRows.filter(r=>Object.values(r).some(v=>norm(v).includes(term)));pageNo=1;render()}
+function update(){const term=norm($("q").value);filtered=!term?allRows:allRows.filter(r=>Object.entries(r).some(([k,v])=>k!=="__excelIndex"&&norm(v).includes(term)));pageNo=1;render()}
 function render(){
  const size=Number($("size").value)||24,total=filtered.length,pages=Math.max(1,Math.ceil(total/size));pageNo=Math.min(pageNo,pages);
  const start=(pageNo-1)*size,part=filtered.slice(start,start+size);
@@ -125,9 +131,10 @@ async function load(){
   const buffer=await response.arrayBuffer();
   const [workbook,zip]=await Promise.all([Promise.resolve(XLSX.read(buffer,{type:"array"})),JSZip.loadAsync(buffer)]);
   const sheetName=workbook.SheetNames[0];if(!sheetName)throw Error("Excel में कोई worksheet नहीं मिली।");
-  const sheet=workbook.Sheets[sheetName];allRows=XLSX.utils.sheet_to_json(sheet,{defval:"",raw:false});
+  const sheet=workbook.Sheets[sheetName];allRows=XLSX.utils.sheet_to_json(sheet,{defval:"",raw:false}).map((row,index)=>({...row,__excelIndex:index}));
   if(!allRows.length)throw Error("Excel शीट में डेटा नहीं मिला।");
   imageUrls=await extractEmbeddedImages(zip);
+  if(!imageUrls.size)console.warn("Excel में embedded image anchors नहीं मिले। ZIP में drawing XML/relationships जाँचें।");
   update();
  }catch(e){$("results").className="error";$("results").innerHTML="<b>डेटा लोड नहीं हो सका</b><br>"+esc(e.message)+"<br><br>पेज को इंटरनेट के साथ खोलें।"}
  finally{$("reload").disabled=false}
